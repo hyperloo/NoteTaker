@@ -1,0 +1,840 @@
+/*
+ * noter.css — All styles for the Noter extension.
+ *
+ * Design principles:
+ *  • Uses a custom property namespace (--noter-*) so nothing leaks into or
+ *    inherits from the host page.
+ *  • Every extension element resets its own box model and font stack.
+ *  • z-index values mirror NOTER_CONSTANTS.Z so the layers match the JS.
+ */
+
+/* ── Design tokens ─────────────────────────────────────────────────────── */
+:root {
+  --noter-font:        -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --noter-radius:      10px;
+  --noter-radius-sm:   6px;
+  --noter-shadow:      0 4px 24px rgba(0,0,0,.14), 0 1px 6px rgba(0,0,0,.08);
+  --noter-shadow-sm:   0 2px 10px rgba(0,0,0,.12);
+
+  /* Palette */
+  --noter-surface:     #ffffff;
+  --noter-border:      rgba(0,0,0,.09);
+  --noter-text:        #1a1a1a;
+  --noter-text-muted:  #6b7280;
+
+  /* Brand colours */
+  --noter-primary:     #4361ee;
+  --noter-primary-light: #eef0fd;
+  --noter-info:        #0288d1;
+  --noter-info-light:  #e1f5fe;
+  --noter-danger:      #e53935;
+  --noter-danger-light: #fdecea;
+
+  /* Highlight colours — updated dynamically by JS for dark-page adaptation */
+  --noter-hl-bg:             rgba(255, 235, 59, 0.52);
+  --noter-hl-border:         #e6b800;
+  --noter-hl-bg-hover:       rgba(255, 235, 59, 0.75);
+  --noter-hl-note-bg:        rgba(33, 150, 243, 0.28);
+  --noter-hl-note-border:    #1976d2;
+  --noter-hl-note-bg-hover:  rgba(33, 150, 243, 0.45);
+
+  /* Sidebar */
+  --noter-sidebar-w:   360px;
+  --noter-sidebar-bg:  #f8f9fb;
+  --noter-sidebar-transition: 0.28s cubic-bezier(.4,0,.2,1);
+}
+
+/* ── Global reset for extension elements ───────────────────────────────── */
+.noter-element,
+.noter-element * {
+  box-sizing: border-box;
+  font-family: var(--noter-font);
+  line-height: 1.5;
+}
+
+/* ── Highlight marks ───────────────────────────────────────────────────── */
+mark.noter-hl {
+  background: var(--noter-hl-bg);
+  color: inherit;
+  border-bottom: 2px solid var(--noter-hl-border);
+  border-radius: 2px;
+  padding: 0 1px;
+  cursor: pointer;
+  transition: background 0.15s;
+  position: relative;
+  z-index: 100;
+}
+
+mark.noter-hl:hover {
+  background: var(--noter-hl-bg-hover);
+}
+
+mark.noter-hl--note {
+  background: var(--noter-hl-note-bg);
+  border-bottom-color: var(--noter-hl-note-border);
+}
+
+mark.noter-hl--note:hover {
+  background: var(--noter-hl-note-bg-hover);
+}
+
+/* ── Per-color overrides (supersede type defaults and root variables) ───── */
+mark.noter-hl[data-noter-color="yellow"]       { background: rgba(255,235,59,0.52); border-bottom-color: #e6b800; }
+mark.noter-hl[data-noter-color="yellow"]:hover { background: rgba(255,235,59,0.75); }
+mark.noter-hl[data-noter-color="blue"]         { background: rgba(33,150,243,0.28); border-bottom-color: #1976d2; }
+mark.noter-hl[data-noter-color="blue"]:hover   { background: rgba(33,150,243,0.45); }
+mark.noter-hl[data-noter-color="green"]        { background: rgba(76,175,80,0.30);  border-bottom-color: #388e3c; }
+mark.noter-hl[data-noter-color="green"]:hover  { background: rgba(76,175,80,0.50);  }
+mark.noter-hl[data-noter-color="pink"]         { background: rgba(233,30,99,0.20);  border-bottom-color: #c2185b; }
+mark.noter-hl[data-noter-color="pink"]:hover   { background: rgba(233,30,99,0.36);  }
+mark.noter-hl[data-noter-color="orange"]       { background: rgba(255,152,0,0.35);  border-bottom-color: #e65100; }
+mark.noter-hl[data-noter-color="orange"]:hover { background: rgba(255,152,0,0.55);  }
+mark.noter-hl[data-noter-color="purple"]       { background: rgba(156,39,176,0.22); border-bottom-color: #7b1fa2; }
+mark.noter-hl[data-noter-color="purple"]:hover { background: rgba(156,39,176,0.38); }
+
+/* ── Button palette ────────────────────────────────────────────────────── */
+.noter-palette {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--noter-surface);
+  border: 1px solid var(--noter-border);
+  border-radius: 14px;
+  box-shadow: var(--noter-shadow);
+  z-index: 99998;
+  cursor: grab;
+  user-select: none;
+  transition: box-shadow 0.2s, transform 0.15s;
+}
+
+.noter-palette:hover {
+  box-shadow: var(--noter-shadow), 0 0 0 3px rgba(67, 97, 238, 0.12);
+}
+
+.noter-palette--active {
+  box-shadow: var(--noter-shadow), 0 0 0 3px rgba(67, 97, 238, 0.25);
+}
+
+.noter-palette__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--noter-text);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, transform 0.1s;
+}
+
+.noter-palette__btn:hover {
+  background: var(--noter-primary-light);
+  color: var(--noter-primary);
+  transform: scale(1.08);
+}
+
+.noter-palette--active .noter-palette__toggle {
+  background: var(--noter-primary);
+  color: #fff;
+}
+
+/* Dark background adaptation */
+.noter-palette--dark-bg {
+  background: rgba(30, 30, 40, 0.94);
+  border-color: rgba(255,255,255,.12);
+}
+.noter-palette--dark-bg .noter-palette__btn {
+  color: #e5e7eb;
+}
+.noter-palette--dark-bg .noter-palette__btn:hover {
+  background: rgba(255,255,255,.12);
+  color: #fff;
+}
+
+/* ── Shared button styles ──────────────────────────────────────────────── */
+.noter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: var(--noter-radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, transform 0.1s;
+  white-space: nowrap;
+}
+.noter-btn:active { transform: scale(0.96); }
+.noter-btn svg    { flex-shrink: 0; }
+
+.noter-btn--primary {
+  background: var(--noter-primary);
+  color: #fff;
+}
+.noter-btn--primary:hover { background: #3451d1; }
+
+.noter-btn--info {
+  background: var(--noter-info);
+  color: #fff;
+}
+.noter-btn--info:hover { background: #0277bd; }
+
+.noter-btn--danger {
+  background: var(--noter-danger);
+  color: #fff;
+}
+.noter-btn--danger:hover { background: #c62828; }
+
+.noter-btn--ghost {
+  background: transparent;
+  color: var(--noter-text);
+  border: 1px solid var(--noter-border);
+}
+.noter-btn--ghost:hover {
+  background: #f3f4f6;
+}
+
+.noter-btn--danger-ghost {
+  background: transparent;
+  color: var(--noter-text-muted);
+  border: none;
+  padding: 4px 6px;
+}
+.noter-btn--danger-ghost:hover {
+  color: var(--noter-danger);
+  background: var(--noter-danger-light);
+}
+
+/* ── Highlighter palette (appears on selection) ────────────────────────── */
+.noter-hl-palette {
+  position: absolute;
+  background: #2d2d2d;
+  box-shadow: 0 8px 32px rgba(0,0,0,.4), 0 2px 8px rgba(0,0,0,.2);
+  z-index: 99999;
+  overflow: hidden;
+  min-width: 260px;
+  animation: noter-pop .15s cubic-bezier(.34,1.56,.64,1);
+}
+
+.noter-hl-palette__below {
+  border-radius: 0 0 12px 12px;
+}
+
+.noter-hl-palette__above {
+  border-radius: 12px 12px 0 0;
+}
+
+.noter-hl-palette__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: rgba(255,255,255,.55);
+  padding: 10px 14px 9px;
+  border-bottom: 1px solid rgba(255,255,255,.1);
+  letter-spacing: 0.01em;
+}
+
+.noter-hl-palette__actions {
+  display: flex;
+  align-items: center;
+  padding: 0px 0px;
+}
+
+.noter-hl-palette__action-btn {
+  background: none;
+  border: none;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 400;
+  font-family: var(--noter-font);
+  padding: 10px 8px;
+  cursor: pointer;
+  transition: color 0.15s;
+  letter-spacing: 0.01em;
+  width: 50%;
+}
+
+.noter-hl-palette__action-btn:hover {
+  color: rgba(255,255,255,.58);
+}
+
+.noter-hl-palette__action-btn--danger       { color: #ff8a80; }
+.noter-hl-palette__action-btn--danger:hover { color: #ff5252; }
+
+.noter-hl-palette__sep {
+  color: rgba(255,255,255,.2);
+  font-size: 15px;
+  padding: 0 4px;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* ── Color palette dots ─────────────────────────────────────────────────── */
+.noter-color-dots {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.noter-color-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+
+.noter-color-dot:hover {
+  transform: scale(1.3);
+}
+
+.noter-color-dot--selected {
+  box-shadow: 0 0 0 2px #2d2d2d, 0 0 0 3.5px rgba(255,255,255,0.7);
+}
+
+/* ── Note input box (dark — matches highlighter palette) ───────────────── */
+.noter-note-input {
+  position: absolute;
+  background: #2d2d2d;
+  box-shadow: 0 8px 32px rgba(0,0,0,.4), 0 2px 8px rgba(0,0,0,.2);
+  z-index: 99999;
+  overflow: hidden;
+  width: 280px;
+  animation: noter-pop .15s cubic-bezier(.34,1.56,.64,1);
+}
+
+.noter-note-input__below {
+  border-radius: 0 0 12px 12px;
+}
+
+.noter-note-input__above {
+  border-radius: 12px 12px 0 0;
+}
+
+
+
+.noter-note-input__area {
+  display: block;
+  width: 100%;
+  padding: 9px 11px;
+  background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 0;
+  font-size: 13px;
+  font-family: var(--noter-font);
+  color: #fff;
+  resize: vertical;
+  outline: none;
+  min-height: 90px;
+  box-sizing: border-box;
+  transition: border-color 0.15s, background 0.15s;
+}
+.noter-note-input__area::placeholder { color: rgba(255,255,255,.32); }
+.noter-note-input__area:focus {
+  border-color: rgba(255,255,255,.3);
+  background: rgba(255,255,255,.13);
+}
+
+/* Action row inherits noter-hl-palette__actions layout; save gets a gold accent */
+.noter-note-input__btns {
+  border-top: 1px solid rgba(255,255,255,.08);
+  width: 100%;
+}
+.noter-note-input__save { color: #ffd600; }
+.noter-note-input__save:hover { color: #ffe44d; }
+
+/* ── Hover popup ───────────────────────────────────────────────────────── */
+.noter-hover-popup {
+  position: absolute;
+  background: #2d2d2d;
+  box-shadow: 0 8px 32px rgba(0,0,0,.4), 0 2px 8px rgba(0,0,0,.2);
+  z-index: 10000;
+  overflow: hidden;
+  min-width: 240px;
+  max-width: 400px;
+  animation: noter-pop .15s cubic-bezier(.34,1.56,.64,1);
+}
+
+.noter-hover-popup__above {
+  border-radius: 12px 12px 0 0;
+}
+
+.noter-hover-popup__below {
+  border-radius: 0 0 12px 12px;
+}
+
+/* Icon action buttons in the hover popup top row */
+.noter-hover-popup__icon-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.noter-hover-popup__icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  color: rgba(255,255,255,.65);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.noter-hover-popup__icon-btn:hover {
+  background: rgba(255,255,255,.12);
+  color: #fff;
+}
+.noter-hover-popup__icon-btn--danger { color: #ff8a80; }
+.noter-hover-popup__icon-btn--danger:hover {
+  background: rgba(255,80,80,.18);
+  color: #ff5252;
+}
+
+.noter-hover-popup__note {
+  font-size: 12px;
+  color: rgba(255,255,255,.70);
+  background: rgba(255,255,255,.08);
+  padding: 8px 14px;
+  line-height: 1.5;
+  word-break: break-word;
+  border-top: 1px solid rgba(255,255,255,.1);
+}
+
+/* ── Sidebar ───────────────────────────────────────────────────────────── */
+.noter-sidebar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: var(--noter-sidebar-w);
+  height: 100vh;
+  background: var(--noter-sidebar-bg);
+  border-left: 1px solid var(--noter-border);
+  box-shadow: -4px 0 24px rgba(0,0,0,.10);
+  z-index: 99997;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform var(--noter-sidebar-transition);
+  overflow: hidden;
+}
+
+.noter-sidebar--open {
+  transform: translateX(0);
+}
+
+.noter-sidebar__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid var(--noter-border);
+  background: var(--noter-surface);
+  flex-shrink: 0;
+}
+
+.noter-sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  color: var(--noter-primary);
+}
+
+.noter-sidebar__close {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Tabs */
+.noter-sidebar__tabs {
+  display: flex;
+  border-bottom: 1px solid var(--noter-border);
+  background: var(--noter-surface);
+  flex-shrink: 0;
+}
+
+.noter-sidebar__tab-btn {
+  flex: 1;
+  padding: 10px;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--noter-text-muted);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+.noter-sidebar__tab-btn:hover { color: var(--noter-primary); }
+.noter-sidebar__tab-btn--active {
+  color: var(--noter-primary);
+  border-bottom-color: var(--noter-primary);
+}
+
+/* Panels */
+.noter-sidebar__panel {
+  display: none;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
+}
+.noter-sidebar__panel--active {
+  display: flex;
+}
+
+/* Stats row */
+.noter-sidebar__stats {
+  display: flex;
+  gap: 12px;
+  padding: 10px 16px 6px;
+  flex-shrink: 0;
+}
+.noter-stat {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--noter-text-muted);
+  background: #ede9fe;
+  color: #5b21b6;
+  border-radius: 20px;
+  padding: 2px 10px;
+}
+.noter-stat--note {
+  background: var(--noter-info-light);
+  color: var(--noter-info);
+}
+
+/* Search row */
+.noter-sidebar__search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  flex-shrink: 0;
+}
+
+.noter-search-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+.noter-search-wrap svg {
+  position: absolute;
+  left: 9px;
+  color: var(--noter-text-muted);
+  pointer-events: none;
+}
+.noter-search-input {
+  width: 100%;
+  padding: 7px 10px 7px 30px;
+  border: 1px solid var(--noter-border);
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: var(--noter-font);
+  background: var(--noter-surface);
+  color: var(--noter-text);
+  outline: none;
+  transition: border-color 0.15s;
+}
+.noter-search-input:focus { border-color: var(--noter-primary); }
+
+/* Scrollable list */
+.noter-sidebar__list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 12px 16px;
+}
+.noter-sidebar__list::-webkit-scrollbar       { width: 4px; }
+.noter-sidebar__list::-webkit-scrollbar-track  { background: transparent; }
+.noter-sidebar__list::-webkit-scrollbar-thumb  { background: #d1d5db; border-radius: 4px; }
+
+/* Empty state */
+.noter-empty {
+  font-size: 13px;
+  color: var(--noter-text-muted);
+  text-align: center;
+  padding: 32px 0;
+}
+
+/* ── Highlight list items (lean, line-height only) ──────────────────────── */
+.noter-hl-item {
+  position: relative;
+  border-left: 2px solid #e6b800;
+  background-color: rgba(230, 184, 0, 0.1);
+  border-radius: 6px;
+  cursor: pointer;
+  overflow: hidden;
+  margin-bottom: 12px;
+  transition: background 0.15s;
+}
+.noter-hl-item:hover {
+  filter: brightness(0.96);
+}
+
+/* Per-color sidebar item accents */
+.noter-hl-item[data-noter-color="yellow"] { border-left-color: #e6b800; background-color: rgba(255,235,59,0.13); }
+.noter-hl-item[data-noter-color="blue"]   { border-left-color: #1976d2; background-color: rgba(33,150,243,0.10); }
+.noter-hl-item[data-noter-color="green"]  { border-left-color: #388e3c; background-color: rgba(76,175,80,0.10);  }
+.noter-hl-item[data-noter-color="pink"]   { border-left-color: #c2185b; background-color: rgba(233,30,99,0.08);  }
+.noter-hl-item[data-noter-color="orange"] { border-left-color: #e65100; background-color: rgba(255,152,0,0.11);  }
+.noter-hl-item[data-noter-color="purple"] { border-left-color: #7b1fa2; background-color: rgba(156,39,176,0.09); }
+
+.noter-hl-item__inner {
+  display: flex;
+  align-items: center;
+  padding: 7px 4px 7px 10px;
+}
+
+.noter-hl-item__body { flex: 1; min-width: 0; }
+
+.noter-hl-item__quote {
+  font-size: 13px;
+  color: #1a1a1a;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+
+.noter-hl-item__note-wrap {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.noter-hl-item__note-icon {
+  flex-shrink: 0;
+  color: #9ca3af;
+  line-height: 0;
+}
+.noter-hl-item__note {
+  font-size: 11px;
+  color: #6b7280;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+}
+
+.noter-hl-item__lost {
+  font-size: 11px;
+  color: #b45309;
+  background: #fef3c7;
+  border-radius: 4px;
+  padding: 1px 6px;
+  display: inline-block;
+  margin-top: 2px;
+}
+
+.noter-hl-item__meta {
+  display: block;
+  font-size: 10px;
+  color: #9ca3af;
+  margin-top: 3px;
+  letter-spacing: 0.01em;
+}
+
+/* Delete button — slides in from the right on hover */
+.noter-hl-item__del {
+  flex-shrink: 0;
+  opacity: 0;
+  transform: translateX(14px);
+  transition: opacity 0.2s, transform 0.2s;
+  margin-left: 4px;
+}
+.noter-hl-item:hover .noter-hl-item__del {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* ── All pages list items ───────────────────────────────────────────────── */
+.noter-page-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 8px 12px 14px;
+  margin-bottom: 10px;
+  background: #fff;
+  border: 1px solid #ebebeb;
+  border-radius: 12px;
+  box-shadow: 0 1px 4px rgba(0,0,0,.05);
+  cursor: pointer;
+  transition: box-shadow 0.2s, transform 0.18s;
+  overflow: hidden;
+}
+.noter-page-item:hover {
+  box-shadow: 0 6px 22px rgba(0,0,0,.10);
+  transform: translateY(-2px);
+}
+
+.noter-page-item__body { flex: 1; min-width: 0; }
+
+.noter-page-item__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--noter-text);
+  margin: 0 0 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.noter-page-item__meta {
+  font-size: 11.5px;
+  color: var(--noter-text-muted);
+  margin: 0 0 6px;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.noter-dot { color: #d1d5db; }
+
+/* Chips for highlight/note counts */
+.noter-page-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 20px;
+}
+.noter-page-chip--hl {
+  background: rgba(230, 184, 0, 0.15);
+  color: #92660a;
+}
+.noter-page-chip--note {
+  background: rgba(67, 97, 238, 0.1);
+  color: #4361ee;
+}
+.noter-page-chip--date {
+  background: transparent;
+  color: var(--noter-text-muted);
+  font-weight: 400;
+  padding: 0;
+}
+
+.noter-page-item__url {
+  font-size: 11px;
+  color: var(--noter-text-muted);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.noter-page-item__url:hover { color: var(--noter-primary); text-decoration: underline; }
+
+/* Delete button — visible only on hover, matching highlight item behaviour */
+.noter-page-item__del {
+  flex-shrink: 0;
+  align-self: flex-start;
+  opacity: 0;
+  transition: opacity 0.18s;
+}
+.noter-page-item:hover .noter-page-item__del { opacity: 1; }
+
+/* ── Confirmation modal ─────────────────────────────────────────────────── */
+.noter-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.45);
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: noter-fade .15s ease;
+}
+
+.noter-modal {
+  background: var(--noter-surface);
+  border-radius: var(--noter-radius);
+  box-shadow: var(--noter-shadow);
+  padding: 24px;
+  width: 320px;
+  max-width: 90vw;
+  animation: noter-pop .18s cubic-bezier(.34,1.56,.64,1);
+}
+
+.noter-modal__msg {
+  font-size: 14px;
+  color: var(--noter-text);
+  margin: 0 0 20px;
+  line-height: 1.6;
+}
+
+.noter-modal__actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* ── Toast ─────────────────────────────────────────────────────────────── */
+.noter-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(12px);
+  background: #1a1a2e;
+  color: #fff;
+  font-size: 13px;
+  padding: 8px 18px;
+  border-radius: 20px;
+  box-shadow: var(--noter-shadow-sm);
+  z-index: 100001;
+  opacity: 0;
+  transition: opacity 0.2s, transform 0.2s;
+  pointer-events: none;
+}
+.noter-toast--visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ── Temporary highlight (shown while the note input is open) ───────────── */
+mark.noter-hl--temp {
+  background: rgba(100, 181, 246, 0.35);
+  border-bottom: 2px dashed #0288d1;
+  border-radius: 2px;
+  color: inherit;
+  animation: noter-temp-pulse 1.4s ease-in-out infinite;
+}
+
+/* ── Animations ─────────────────────────────────────────────────────────── */
+@keyframes noter-pop {
+  from { opacity: 0; transform: scale(.88); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes noter-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes noter-temp-pulse {
+  0%, 100% { background: rgba(100, 181, 246, 0.35); }
+  50%       { background: rgba(100, 181, 246, 0.58); }
+}
